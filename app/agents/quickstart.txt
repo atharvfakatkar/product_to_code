@@ -1,0 +1,485 @@
+# Research Agent Quick Start Guide
+
+## Overview
+
+The Research Agent is **Step 2** in the AI Product-to-Code workflow. It conducts comprehensive web research to gather:
+- Market competitors and alternatives
+- Technical best practices and architectural patterns
+- Security guidelines and compliance requirements
+
+The agent uses DuckDuckGo Search (free, unlimited) and Google Gemini to synthesize findings into structured research notes.
+
+---
+
+(sometimes requires installing python3-devel)
+
+## Prerequisites
+
+- Python 3.11+ installed
+- Virtual environment activated
+- Dependencies installed (see main `requirements.txt`)
+- API key for:
+  - **Google Gemini API** (for LLM synthesis)
+  - **Note:** DuckDuckGo search is free and doesn't require an API key!
+
+---
+
+## Step 1: Install Dependencies
+
+Ensure all required packages are installed:
+
+```bash
+cd /home/atharvfakatkar/contrib/ayush
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+Required packages:
+- `langchain==0.3.0`
+- `langchain-google-genai==2.0.0`
+- `langchain-community==0.3.0`
+- `duckduckgo-search==6.1.0`
+
+---
+
+## Step 2: Configure API Keys
+
+Add the following to your `.env` file in the project root:
+
+```env
+# Required: Google Gemini API Key for LLM synthesis
+GEMINI_API_KEY=your_gemini_api_key_here
+
+# Optional: Model configuration (defaults shown)
+GEMINI_MODEL=gemini-pro
+GEMINI_TEMPERATURE=0.7
+```
+
+**Note:** DuckDuckGo search is completely free and doesn't require any API key or registration!
+
+### Getting API Keys
+
+**Google Gemini API:**
+1. Visit https://makersuite.google.com/app/apikey or https://aistudio.google.com/app/apikey
+2. Sign in with your Google account
+3. Click "Create API Key" or "Get API Key"
+4. Copy your API key (starts with `AIza...`)
+
+**DuckDuckGo Search:**
+- No API key needed! The search tool uses DuckDuckGo's public search API
+- Free and unlimited searches (no rate limits)
+- Privacy-focused search engine
+
+---
+
+## Step 3: Test the Research Agent Standalone
+
+### 3.1 Create a Test Script
+
+Create `test_research_standalone.py`:
+
+```python
+"""Standalone test script for Research Agent."""
+import asyncio
+from app.agents.research.node import research_node
+from app.core.state import AgentState
+
+async def main():
+    # Initialize AgentState with a product request
+    state: AgentState = {
+        "project_id": "test-project-123",
+        "user_request": "I want a ride-sharing app for dog walkers",
+        "research_notes": None,
+        "epics": [],
+        "selected_epic_id": None,
+        "stories": [],
+        "selected_story_id": None,
+        "spec": None,
+        "code_files": {},
+        "validation_report": None,
+        "human_feedback": None,
+        "approval_status": "PENDING",
+    }
+
+    print("🔍 Starting Research Agent...")
+    print(f"📝 Product Request: {state['user_request']}\n")
+
+    # Run the research node
+    result = await research_node(state)
+
+    # Display results
+    print("=" * 80)
+    print("RESEARCH NOTES:")
+    print("=" * 80)
+    print(result.get("research_notes", "No research notes generated"))
+    print("=" * 80)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+### 3.2 Run the Test
+
+```bash
+cd /home/atharvfakatkar/contrib/ayush
+source venv/bin/activate
+python test_research_standalone.py
+```
+
+### 3.3 Expected Output
+
+You should see:
+1. Search operations being performed (market, technical, security)
+2. LLM synthesis happening
+3. Structured research notes in markdown format:
+
+```markdown
+# Research Notes
+
+## Market Analysis
+- Competitors: [List of competitors]
+- Alternatives: [Similar products]
+- Market trends: [Trends identified]
+
+## Technical Best Practices
+- Architecture patterns: [Patterns found]
+- Technology choices: [Recommended technologies]
+- Implementation approaches: [Best practices]
+
+## Security Considerations
+- Vulnerabilities: [Security concerns]
+- Compliance: [Compliance requirements]
+- Best practices: [Security guidelines]
+```
+
+---
+
+## Step 4: Run Unit Tests
+
+The Research Agent includes comprehensive unit tests:
+
+```bash
+cd /home/atharvfakatkar/contrib/ayush
+source venv/bin/activate
+
+# Run all research agent tests
+pytest app/tests/agents/test_research.py -v
+
+# Run with coverage
+pytest app/tests/agents/test_research.py --cov=app.agents.research --cov-report=html
+```
+
+### Test Coverage
+
+The test suite includes:
+- ✅ Valid state processing
+- ✅ Missing user_request handling
+- ✅ Search error handling
+- ✅ LLM error handling
+- ✅ Mocked dependencies
+
+---
+
+## Step 5: Integration with LangGraph
+
+### 5.1 Basic LangGraph Integration
+
+Create `test_research_graph.py`:
+
+```python
+"""Example LangGraph integration for Research Agent."""
+import asyncio
+from langgraph.graph import StateGraph
+from app.core.state import AgentState
+from app.agents.research.node import research_node
+
+async def main():
+    # Create the graph
+    workflow = StateGraph(AgentState)
+
+    # Add research node
+    workflow.add_node("research", research_node)
+
+    # Set entry point
+    workflow.set_entry_point("research")
+
+    # Compile the graph
+    app = workflow.compile()
+
+    # Initial state
+    initial_state: AgentState = {
+        "project_id": "project-123",
+        "user_request": "I want a ride-sharing app for dog walkers",
+        "research_notes": None,
+        "epics": [],
+        "selected_epic_id": None,
+        "stories": [],
+        "selected_story_id": None,
+        "spec": None,
+        "code_files": {},
+        "validation_report": None,
+        "human_feedback": None,
+        "approval_status": "PENDING",
+    }
+
+    # Run the graph
+    print("🚀 Running Research Agent via LangGraph...")
+    async for state in app.astream(initial_state):
+        print(f"Node: {list(state.keys())}")
+        if "research" in state:
+            research_state = state["research"]
+            if "research_notes" in research_state:
+                print("\n" + "=" * 80)
+                print("RESEARCH NOTES:")
+                print("=" * 80)
+                print(research_state["research_notes"])
+                print("=" * 80)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+### 5.2 Run the Graph Test
+
+```bash
+python test_research_graph.py
+```
+
+---
+
+## Step 6: Testing Search Tools Directly
+
+### 6.1 Test DuckDuckGo Search
+
+Create `test_search_tool.py`:
+
+```python
+"""Test search tools directly."""
+import asyncio
+from app.tools.search import search_tool
+
+async def main():
+    query = "ride-sharing app for dog walkers"
+
+    print("🔍 Testing Market Competitors Search...")
+    market_results = await search_tool.search_market_competitors(query)
+    print(f"Found {len(market_results)} results")
+    for i, result in enumerate(market_results[:3], 1):
+        print(f"{i}. {result.get('title', 'No title')}")
+        print(f"   URL: {result.get('url', 'N/A')}")
+        print(f"   Content: {result.get('content', '')[:100]}...\n")
+
+    print("\n🔍 Testing Technical Best Practices Search...")
+    tech_results = await search_tool.search_technical_best_practices(query)
+    print(f"Found {len(tech_results)} results")
+
+    print("\n🔍 Testing Security Guidelines Search...")
+    security_results = await search_tool.search_security_guidelines(query)
+    print(f"Found {len(security_results)} results")
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+Run it:
+```bash
+python test_search_tool.py
+```
+
+---
+
+## Step 7: API Integration (Future)
+
+When integrated into the FastAPI backend, the Research Agent will be called via:
+
+```python
+# In your API endpoint
+from app.agents.research.node import research_node
+
+# Get state from database
+state = load_state_from_db(run_id)
+
+# Run research
+updated_state = await research_node(state)
+
+# Save updated state
+save_state_to_db(run_id, updated_state)
+```
+
+---
+
+## Troubleshooting
+
+### Issue: "DuckDuckGo search not working"
+
+**Solution:**
+1. DuckDuckGo search doesn't require an API key - it's completely free!
+2. Check internet connectivity
+3. Verify `duckduckgo-search` package is installed: `pip install duckduckgo-search`
+4. If issues persist, check DuckDuckGo service status
+
+### Issue: "Gemini API key not configured"
+
+**Solution:**
+1. Add `GEMINI_API_KEY=your_key` to `.env`
+2. Restart Python process
+3. Verify: `python -c "from app.core.config import settings; print(settings.gemini_api_key)"`
+
+### Issue: "No search results found"
+
+**Possible causes:**
+- Network connectivity issues
+- Search query too specific
+- DuckDuckGo service temporarily unavailable
+
+**Solution:**
+- Check internet connection
+- Try a more general query
+- Wait a moment and retry (DuckDuckGo may rate limit aggressive requests)
+- Verify DuckDuckGo is accessible: Visit https://duckduckgo.com in browser
+
+### Issue: "Error during research synthesis"
+
+**Possible causes:**
+- Gemini API key invalid
+- Rate limit exceeded
+- Model unavailable
+
+**Solution:**
+- Verify Gemini API key (should start with `AIza...`)
+- Check Google AI Studio status
+- Reduce `GEMINI_TEMPERATURE` if needed
+- Try a different model (e.g., `gemini-pro`, `gemini-1.5-pro`)
+
+### Issue: Import Errors
+
+**Solution:**
+```bash
+# Ensure virtual environment is activated
+source venv/bin/activate
+
+# Reinstall dependencies
+pip install -r requirements.txt
+
+# Verify imports
+python -c "from app.agents.research.node import research_node; print('OK')"
+```
+
+---
+
+## Performance Tips
+
+1. **Parallel Searches**: The agent runs market, technical, and security searches in parallel for faster results.
+
+2. **Result Limiting**: By default, only top 5 results per category are used to avoid token limits.
+
+3. **Caching**: Consider caching search results for repeated queries (not implemented yet).
+
+4. **Rate Limiting**: Be mindful of API rate limits:
+   - DuckDuckGo: Free and unlimited (may throttle aggressive requests)
+   - Gemini: Check your quota at https://aistudio.google.com/app/apikey
+
+---
+
+## Next Steps
+
+After Research Agent completes:
+1. Research notes are stored in `state["research_notes"]`
+2. Next agent (EpicGenNode) will use these notes
+3. State can be persisted to database via Run model
+4. Ready for LangGraph workflow integration
+
+---
+
+## File Structure Reference
+
+```
+app/agents/research/
+├── __init__.py          # Module initialization
+├── node.py              # Main LangGraph node (research_node)
+├── prompts.py           # System and user prompts
+├── state.py             # State update functions
+└── README.md            # Detailed documentation
+
+app/tools/
+└── search.py            # Search tool wrapper (DuckDuckGo)
+
+app/core/
+├── config.py            # Configuration (API keys)
+└── state.py             # AgentState TypedDict definition
+```
+
+---
+
+## Additional Resources
+
+- **Research Agent README**: `app/agents/research/README.md`
+- **Main Quick Start**: `quickstart.txt` (project root)
+- **Technical Spec**: `guide.md` (project root)
+- **LangGraph Docs**: https://langchain-ai.github.io/langgraph/
+- **DuckDuckGo Search**: https://github.com/deedy5/duckduckgo_search
+- **Google Gemini Docs**: https://ai.google.dev/docs
+
+---
+
+## Example: Complete Workflow Test
+
+```python
+"""Complete test: Intake → Research → Display"""
+import asyncio
+from app.agents.research.node import research_node
+from app.core.state import AgentState
+
+async def full_test():
+    # Simulate intake phase output
+    state: AgentState = {
+        "project_id": "project-abc-123",
+        "user_request": "I want a ride-sharing app for dog walkers",
+        "research_notes": None,  # Will be filled by research agent
+        "epics": [],
+        "selected_epic_id": None,
+        "stories": [],
+        "selected_story_id": None,
+        "spec": None,
+        "code_files": {},
+        "validation_report": None,
+        "human_feedback": None,
+        "approval_status": "PENDING",
+    }
+
+    print("=" * 80)
+    print("STEP 1: INTAKE (Simulated)")
+    print("=" * 80)
+    print(f"Project ID: {state['project_id']}")
+    print(f"User Request: {state['user_request']}\n")
+
+    print("=" * 80)
+    print("STEP 2: RESEARCH AGENT")
+    print("=" * 80)
+    result = await research_node(state)
+
+    print("\n" + "=" * 80)
+    print("RESEARCH COMPLETE")
+    print("=" * 80)
+    print(result.get("research_notes", "No notes generated"))
+    print("=" * 80)
+
+    print("\n✅ Research Agent completed successfully!")
+    print("📋 Research notes are ready for EpicGenNode")
+
+if __name__ == "__main__":
+    asyncio.run(full_test())
+```
+
+Run: `python full_test.py`
+
+---
+
+## Support
+
+For issues or questions:
+1. Check troubleshooting section above
+2. Review test files: `app/tests/agents/test_research.py`
+3. Check logs for detailed error messages
+4. Verify API keys and network connectivity
+

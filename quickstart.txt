@@ -1,0 +1,268 @@
+# Quick Start Guide: AI Product-to-Code Backend
+
+## Prerequisites
+
+- Python 3.11+ installed
+- PostgreSQL 16+ installed and running
+- `pgvector` extension enabled (for future vector search features)
+
+---
+
+## Step 1: Set Up Virtual Environment
+
+```bash
+cd /home/atharvfakatkar/contrib/ayush
+
+# Create virtual environment (if not already created)
+python3 -m venv venv
+
+# Activate virtual environment
+source venv/bin/activate  # On Linux/Mac
+# OR
+# venv\Scripts\activate  # On Windows
+```
+
+---
+
+## Step 2: Install Dependencies
+
+```bash
+# Ensure you're in the project root with venv activated
+pip install -r requirements.txt
+```
+
+---
+
+## Step 3: Set Up PostgreSQL Database
+
+### 3.1 Create Database
+
+Connect to PostgreSQL and create the database:
+
+```bash
+# Connect to PostgreSQL
+psql -U postgres
+
+# Create database
+CREATE DATABASE product_to_code;
+
+# Enable pgvector extension (optional, for future use)
+\c product_to_code
+CREATE EXTENSION IF NOT EXISTS vector;
+
+# Exit psql
+\q
+```
+
+### 3.2 Configure Environment Variables
+
+Create a `.env` file in the project root:
+
+```bash
+# Create .env file
+touch .env
+```
+
+Add the following content to `.env`:
+
+```env
+DATABASE_URL=postgresql+asyncpg://your_username:your_password@localhost:5432/product_to_code
+```
+
+**Replace:**
+- `your_username` with your PostgreSQL username
+- `your_password` with your PostgreSQL password
+- `localhost:5432` if your PostgreSQL is running on a different host/port
+
+**Example:**
+```env
+DATABASE_URL=postgresql+asyncpg://postgres:mypassword@localhost:5432/product_to_code
+```
+
+---
+
+## Step 4: Initialize Database Schema
+
+**Note:** Database migrations (Alembic) are not yet set up. For now, you can create tables manually or use SQLAlchemy's `create_all()` method.
+
+### Option A: Create Tables via Python (Quick Start)
+
+Create a temporary script `init_db.py`:
+
+```python
+import asyncio
+from app.db import engine
+from app.models import Base
+
+async def init_db():
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    print("Database tables created successfully!")
+
+if __name__ == "__main__":
+    asyncio.run(init_db())
+```
+
+Run it:
+```bash
+python init_db.py
+```
+
+### Option B: Manual SQL (Alternative)
+
+You can also create tables manually using SQL scripts based on the models in `app/models.py`.
+
+---
+
+## Step 5: Start the FastAPI Server
+
+```bash
+# Ensure you're in the project root with venv activated
+cd /home/atharvfakatkar/contrib/ayush
+source venv/bin/activate
+
+# Start the server with auto-reload
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+The server will start at: `http://localhost:8000`
+
+---
+
+## Step 6: Access API Documentation
+
+Once the server is running, visit:
+
+- **Swagger UI (Interactive):** http://localhost:8000/docs
+- **ReDoc (Alternative):** http://localhost:8000/redoc
+- **OpenAPI JSON:** http://localhost:8000/openapi.json
+
+---
+
+## Step 7: Test the Intake Endpoint
+
+### 7.1 Using cURL
+
+```bash
+curl -X POST "http://localhost:8000/intake" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "product_request": "I want a ride-sharing app for dog walkers"
+  }'
+```
+
+**With optional user_id:**
+
+```bash
+curl -X POST "http://localhost:8000/intake" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "product_request": "I want a ride-sharing app for dog walkers",
+    "user_id": "123e4567-e89b-12d3-a456-426614174000"
+  }'
+```
+
+### 7.2 Using Python requests
+
+```python
+import requests
+
+url = "http://localhost:8000/intake"
+payload = {
+    "product_request": "I want a ride-sharing app for dog walkers"
+}
+
+response = requests.post(url, json=payload)
+print(response.json())
+```
+
+### 7.3 Expected Response
+
+```json
+{
+  "project": {
+    "id": "uuid-here",
+    "name": "I want a ride-sharing app for dog walkers",
+    "user_id": null,
+    "status": "DRAFT",
+    "created_at": "2024-01-01T12:00:00Z",
+    "raw_product_request": "I want a ride-sharing app for dog walkers"
+  },
+  "run": {
+    "id": "uuid-here",
+    "project_id": "uuid-here",
+    "status": "RUNNING",
+    "current_step": "intake",
+    "checkpointer_thread_id": null,
+    "state_snapshot": {
+      "project_id": "uuid-here",
+      "user_request": "I want a ride-sharing app for dog walkers",
+      "research_notes": null,
+      "epics": [],
+      "selected_epic_id": null,
+      "stories": [],
+      "selected_story_id": null,
+      "spec": null,
+      "code_files": {},
+      "validation_report": null,
+      "human_feedback": null,
+      "approval_status": "PENDING"
+    },
+    "created_at": "2024-01-01T12:00:00Z"
+  },
+  "message": "Intake initialized. Project and initial state created."
+}
+```
+
+---
+
+## Available Endpoints
+
+### POST /intake
+- **Purpose:** Create a new Project and initialize the first Run with an AgentState snapshot
+- **Request Body:**
+  ```json
+  {
+    "product_request": "string (required)",
+    "user_id": "uuid (optional)"
+  }
+  ```
+- **Response:** `IntakeResponse` with project and run details
+- **Status Code:** 201 Created
+
+---
+
+## Troubleshooting
+
+### Database Connection Error
+
+If you see `asyncpg.exceptions.InvalidPasswordError`:
+1. Check your `.env` file has the correct `DATABASE_URL`
+2. Verify PostgreSQL is running: `sudo systemctl status postgresql` (Linux)
+3. Test connection: `psql -U your_username -d product_to_code`
+
+### Port Already in Use
+
+If port 8000 is busy:
+```bash
+# Use a different port
+uvicorn app.main:app --reload --port 8001
+```
+
+### Module Not Found Errors
+
+Ensure virtual environment is activated:
+```bash
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+---
+
+## Next Steps
+
+After successful intake:
+- The system creates a Project record
+- Initializes a Run with an AgentState snapshot
+- Ready for integration with LangGraph workflow orchestration
+- Future: Wire intake directly into LangGraph `graph.stream()` call
